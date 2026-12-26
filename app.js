@@ -1,58 +1,136 @@
-// 화면 동작: 분류 탭, 검색, 밝기, 리스트창
+// 화면 동작: 카테고리, 검색, 밝기, 리스트창, 소제목 이동, 사진 크게 보기, 코드 복사
 (() => {
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const root = document.documentElement, body = document.body, small = () => innerWidth <= 900;
   const norm = s => s.normalize('NFC').toLowerCase().trim();
   const hits = q => new Set((window.POSTS || []).filter(p => norm(p.x).includes(q)).map(p => p.id));
+  const smooth = () => matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
+  const icon = n => `<svg class="i" aria-hidden="true"><use href="#${n}-i"/></svg>`;
+  const mem = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (_) {} return null; };
+  let tid;
+  const toast = t => { const b = $('#toast'); b.textContent = t; b.classList.add('on'); clearTimeout(tid); tid = setTimeout(() => b.classList.remove('on'), 1800); };
+  const copy = async (t, msg) => { try { await navigator.clipboard.writeText(t); toast(msg); } catch (_) {
+    const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; body.append(a); a.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (_) {} a.remove(); toast(ok ? msg : '복사하지 못했습니다'); } };
+  const press = (bs, v) => bs.forEach(b => b.setAttribute('aria-pressed', b.dataset.c === v));
 
   $$('.th').forEach(b => b.onclick = () => {
     root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
     try { localStorage.setItem('theme', root.dataset.theme); } catch (_) {}
   });
 
-  // 홈: 분류와 검색을 함께 적용한다. 고르는 중에는 큰 글과 묶음을 숨기고 카드만 보인다
+  // 홈: 카테고리와 검색을 함께 적용한다. 고른 카테고리는 주소에 남겨 뒤로 가기와 글 화면에서 돌아올 때 이어진다
   const q = $('#q');
   if (q) {
-    let tab = '';
+    const tabs = $$('#tabs button'), PAGE = 12; let tab = '', max = PAGE;
     const draw = () => {
-      const w = norm(q.value), ok = hits(w), all = !tab && !w;
-      $$('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === tab));
+      const w = norm(q.value), ok = hits(w), all = !tab && !w; let n = 0;
+      press(tabs, tab);
       $$('[data-all]').forEach(e => e.hidden = !all);
-      let n = 0;
       $$('.card').forEach(c => {
         const show = all ? !c.hasAttribute('data-first') : (!tab || c.dataset.c === tab) && (!w || ok.has(c.dataset.id));
-        c.hidden = !show; n += show;
+        n += show; c.hidden = !show || n > max;
       });
+      if ($('#more')) $('#more').hidden = n <= max;
       $('#none').hidden = all || n > 0;
-      $('#none').textContent = w ? `"${q.value.trim()}"에 맞는 글이 없습니다.` : '이 분류에는 아직 글이 없습니다.';
+      $('#none').textContent = w ? `"${q.value.trim()}"에 맞는 글이 없습니다.` : '이 카테고리에는 아직 글이 없습니다.';
     };
-    $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.c; draw(); } };
-    q.oninput = draw; draw();
+    const from = () => { let c = ''; try { c = decodeURIComponent((location.hash.match(/^#c=(.*)$/) || [])[1] || ''); } catch (_) {} tab = tabs.some(b => b.dataset.c === c) ? c : ''; max = PAGE; draw(); };
+    $('#tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', b.dataset.c ? '#c=' + encodeURIComponent(b.dataset.c) : location.pathname + location.search); from(); };
+    if ($('#more')) $('#more').onclick = () => { max += PAGE; draw(); };
+    addEventListener('hashchange', from); addEventListener('pageshow', from);
+    q.oninput = () => { max = PAGE; draw(); }; from();
   }
 
   // 글 화면: 리스트창
   const q2 = $('#q2');
   if (q2) {
-    q2.oninput = () => {
+    const chips = $$('#lc button'), here = $('#lc [aria-pressed=true]').dataset.c, title = $('#lwt'), mn = $('.mn'); let cat = here;
+    const show = () => {
       const w = norm(q2.value), ok = hits(w); let n = 0;
+      title.textContent = w ? '검색' : cat || title.dataset.all; press(chips, w ? null : cat);
       $$('#toc .grp').forEach(g => {
         let k = 0;
         g.querySelectorAll('.row').forEach(r => { const s = !w || ok.has(r.dataset.id); r.hidden = !s; k += s;
-          const sub = r.nextElementSibling; if (sub && sub.className === 'sub') sub.hidden = !s; });
-        g.hidden = !k; n += k;
+          const sub = r.nextElementSibling; if (sub && sub.className === 'sub') sub.hidden = !s || r.querySelector('.d').getAttribute('aria-expanded') !== 'true'; });
+        g.hidden = !k || (!w && !!cat && g.dataset.c !== cat); g.classList.toggle('one', !w && !!cat); if (!g.hidden) n += k;
       });
       $('#none').hidden = n > 0;
     };
-    const mn = $('.mn'), state = () => mn.setAttribute('aria-expanded', small() ? body.classList.contains('open') : !body.classList.contains('shut'));
-    const close = () => { body.classList.remove('open'); state(); };
-    mn.onclick = () => { body.classList.toggle(small() ? 'open' : 'shut'); state(); };
-    $('.cl').onclick = () => { if (small()) close(); else { body.classList.add('shut'); state(); } mn.focus(); };
-    $('#dim').onclick = close; addEventListener('resize', state); state();
-    addEventListener('keydown', e => { if (e.key === 'Escape' && body.classList.contains('open')) { close(); mn.focus(); } });
-    $$('.sub a').forEach(a => a.addEventListener('click', close));
+    q2.oninput = show;
+    $('#lc').onclick = e => { const b = e.target.closest('button'); if (!b) return; q2.value = ''; cat = b.dataset.c; mem('cat', cat ? '' : 'all'); show(); };
+    if (mem('cat') === 'all') cat = '';
+    // 접고 펴기: 글마다 소제목, 카테고리마다 글
+    $('#toc').addEventListener('click', e => {
+      const d = e.target.closest('button.d'), s = e.target.closest('.sec');
+      if (d) { const on = d.getAttribute('aria-expanded') !== 'true'; d.setAttribute('aria-expanded', on); d.closest('.row').nextElementSibling.hidden = !on; }
+      if (s) { const on = s.getAttribute('aria-expanded') !== 'true'; s.setAttribute('aria-expanded', on); s.nextElementSibling.hidden = !on; }
+    });
+    show();
+
+    const shown = () => small() ? body.classList.contains('open') : !body.classList.contains('shut');
+    const set = on => { if (small()) body.classList.toggle('open', on); else { body.classList.toggle('shut', !on); mem('lw', on ? '' : 'shut'); } mn.setAttribute('aria-expanded', shown()); };
+    if (mem('lw') === 'shut') body.classList.add('shut');
+    mn.onclick = () => set(!shown());
+    $('.cl').onclick = () => { set(false); mn.focus(); };
+    $('#dim').onclick = () => set(false);
+    // 본문을 누르면 리스트창이 들어간다 (누를 수 있는 것을 누르거나 글자를 고를 때는 그대로)
+    $('#post').addEventListener('click', e => { if (shown() && !e.target.closest('a,button,input,.pic,pre,.tb,.mm') && !String(getSelection())) set(false); });
+    addEventListener('resize', () => mn.setAttribute('aria-expanded', shown())); mn.setAttribute('aria-expanded', shown());
+    addEventListener('keydown', e => { if (e.key === 'Escape' && body.classList.contains('open')) { set(false); mn.focus(); } });
     const on = $('.row.on'); if (on) $('#toc').scrollTop = Math.max(0, on.offsetTop - $('#toc').offsetTop - 80);
-    $('.tp').onclick = () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
-    $('.sr').onclick = async e => { const b = e.currentTarget;
-      try { await navigator.clipboard.writeText(location.href.split('#')[0]); b.style.color = 'var(--ac)'; b.setAttribute('aria-label', '주소를 복사했습니다'); setTimeout(() => { b.style.color = ''; b.setAttribute('aria-label', '주소 복사'); }, 1500); } catch (_) {} };
+
+    // 소제목: 부드럽게 옮겨 가서 반짝이고, 읽는 곳을 리스트에 표시한다
+    const heads = $$('.c h2[id]'), subs = $$('.sub a').filter(a => a.getAttribute('href')[0] === '#'); let hold = 0;
+    const mark = id => subs.forEach(a => { const y = a.hash === '#' + id; a.classList.toggle('now', y); y ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current'); });
+    const go = (id, how) => {
+      const h = document.getElementById(id); if (!h) return;
+      hold = Date.now() + 900; mark(id); h.scrollIntoView({ behavior: how, block: 'start' });
+      h.classList.remove('flash'); void h.offsetWidth; h.classList.add('flash'); setTimeout(() => h.classList.remove('flash'), 2100);
+    };
+    subs.forEach(a => a.addEventListener('click', e => { e.preventDefault(); if (small()) set(false); history.replaceState(null, '', a.hash); go(a.hash.slice(1), smooth()); }));
+    const spy = () => { if (Date.now() < hold) return; let id = ''; heads.forEach(h => { if (h.getBoundingClientRect().top < 140) id = h.id; }); if (heads.length && innerHeight + scrollY >= root.scrollHeight - 4 && scrollY > 0) id = heads[heads.length - 1].getBoundingClientRect().top < innerHeight ? heads[heads.length - 1].id : id; mark(id); };
+    addEventListener('scroll', () => requestAnimationFrame(spy), { passive: true });
+    if (/^#s\d+$/.test(location.hash)) addEventListener('load', () => go(location.hash.slice(1), 'auto')); else spy();
+
+    $('.tp').onclick = () => scrollTo({ top: 0, behavior: smooth() });
+    $('.sr').onclick = () => {
+      const url = location.href.split('#')[0];
+      if (navigator.share && matchMedia('(pointer:coarse)').matches) navigator.share({ title: document.title, url }).catch(() => {}); else copy(url, '글 주소를 복사했습니다');
+    };
+  }
+
+  // 사진 크게 보기
+  const pics = $$('.c .pic img');
+  if (pics.length) {
+    const box = document.createElement('dialog'); box.id = 'big'; box.setAttribute('aria-label', '사진 크게 보기');
+    box.innerHTML = '<img alt=""><button class="b" type="button" aria-label="닫기">×</button>'; body.append(box);
+    box.onclick = () => box.close();
+    pics.forEach(i => {
+      const open = () => { box.firstChild.src = i.currentSrc || i.src; box.firstChild.alt = i.alt; box.showModal(); };
+      i.tabIndex = 0; i.setAttribute('role', 'button'); i.setAttribute('aria-label', (i.alt || '사진') + ', 크게 보기'); i.onclick = open;
+      i.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+    });
+  }
+
+  // 코드 복사
+  $$('.c pre:not(.mermaid-src)').forEach(p => {
+    const w = document.createElement('div'), b = document.createElement('button'); w.className = 'cb'; b.type = 'button'; b.className = 'b'; b.setAttribute('aria-label', '코드 복사'); b.innerHTML = icon('copy');
+    p.before(w); w.append(p, b); b.onclick = () => copy(p.innerText, '코드를 복사했습니다');
+  });
+
+  // 다이어그램: 볼카르와 같은 그림 도구. 그런 글에서만 받아 오고, 못 받으면 코드 그대로 둔다
+  const dia = $$('pre.mermaid-src');
+  if (dia.length) {
+    const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js';
+    s.onload = async () => {
+      const src = dia.map(p => p.innerText); let n = 0;
+      const paint = async () => {
+        window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: root.dataset.theme === 'dark' ? 'dark' : 'neutral', fontFamily: 'inherit' });
+        for (let i = 0; i < dia.length; i++) try { const r = await window.mermaid.render('dia' + n++, src[i]); const d = document.createElement('div'); d.className = 'dia'; d.innerHTML = r.svg; dia[i].replaceWith(d); dia[i] = d; } catch (_) {}
+      };
+      await paint(); $$('.th').forEach(b => b.addEventListener('click', paint));
+    };
+    document.head.append(s);
   }
 })();
