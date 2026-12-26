@@ -1,4 +1,4 @@
-// 화면 동작: 카테고리, 검색, 밝기, 리스트창, 소제목 이동, 사진 크게 보기, 코드 복사
+// 화면 동작: 카테고리(볼카르 홈 분류줄과 같은 전환), 검색, 밝기, 리스트창, 소제목 이동, 사진 크게 보기, 코드 복사
 (() => {
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const root = document.documentElement, body = document.body, small = () => innerWidth <= 900;
@@ -22,7 +22,21 @@
   // 홈: 카테고리와 검색을 함께 적용한다. 고른 카테고리는 주소에 남겨 뒤로 가기와 글 화면에서 돌아올 때 이어진다
   const q = $('#q');
   if (q) {
-    const tabs = $$('#tabs button'), PAGE = 12; let tab = '', max = PAGE;
+    const row = $('#tabs'), tabs = $$('#tabs button'), pill = $('#tabs .tp-p'), home = $('#home'), PAGE = 12; let tab = '', max = PAGE, swapT;
+    // 고른 칸의 색 알약: 그 단추의 자리와 너비로 미끄러진다. 단추가 줄 밖이면 보이게 밀어 준다
+    const slide = how => {
+      const on = tabs.find(b => b.dataset.c === tab); if (!on || !on.offsetWidth) return;
+      pill.style.width = on.offsetWidth + 'px'; pill.style.transform = `translateX(${on.offsetLeft}px)`;
+      const l = on.offsetLeft - 8, r = on.offsetLeft + on.offsetWidth + 8 - row.clientWidth;
+      if (l < row.scrollLeft) row.scrollTo({ left: l, behavior: how }); else if (r > row.scrollLeft) row.scrollTo({ left: r, behavior: how });
+    };
+    // 카드가 차례로 통통 올라온다
+    const still = () => { clearTimeout(swapT); home.classList.remove('swap'); };
+    const swap = () => {
+      still(); let n = 0;
+      $$('.feat,.card,.sh,.books,#none').forEach(e => { if (!e.hidden) e.style.setProperty('--d', Math.min(n++, 5) * .04 + 's'); });
+      void home.offsetWidth; home.classList.add('swap'); swapT = setTimeout(still, 900);
+    };
     const draw = () => {
       const w = norm(q.value), ok = hits(w), all = !tab && !w; let n = 0;
       press(tabs, tab);
@@ -35,36 +49,31 @@
       $('#none').hidden = all || n > 0;
       $('#none').textContent = w ? `"${q.value.trim()}"에 맞는 글이 없습니다.` : '이 카테고리에는 아직 글이 없습니다.';
     };
-    const from = () => { let c = ''; try { c = decodeURIComponent((location.hash.match(/^#c=(.*)$/) || [])[1] || ''); } catch (_) {} tab = tabs.some(b => b.dataset.c === c) ? c : ''; max = PAGE; draw(); };
+    const from = () => { const was = tab; let c = ''; try { c = decodeURIComponent((location.hash.match(/^#c=(.*)$/) || [])[1] || ''); } catch (_) {} tab = tabs.some(b => b.dataset.c === c) ? c : ''; max = PAGE; still(); draw(); if (tab !== was) swap(); slide(tab !== was ? smooth() : 'auto'); };
     $('#tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', b.dataset.c ? '#c=' + encodeURIComponent(b.dataset.c) : location.pathname + location.search); from(); };
-    if ($('#more')) $('#more').onclick = () => { max += PAGE; draw(); };
+    if ($('#more')) $('#more').onclick = () => { max += PAGE; still(); draw(); };
     addEventListener('hashchange', from); addEventListener('pageshow', from);
-    q.oninput = () => { max = PAGE; draw(); }; from();
+    q.oninput = () => { max = PAGE; still(); draw(); }; from(); still();
+    if (window.ResizeObserver) { const ro = new ResizeObserver(() => slide('auto')); tabs.forEach(b => ro.observe(b, { box: 'border-box' })); }   // 글꼴이 늦게 오거나 화면 폭이 바뀔 때
+    row.classList.add('has'); requestAnimationFrame(() => requestAnimationFrame(() => row.classList.add('ready')));
   }
 
   // 글 화면: 리스트창
   const q2 = $('#q2');
   if (q2) {
-    const chips = $$('#lc button'), here = $('#lc [aria-pressed=true]').dataset.c, title = $('#lwt'), mn = $('.mn'); let cat = here;
+    // 리스트창에는 지금 글의 카테고리만 있다. 검색도 그 안에서 한다
+    const mn = $('.mn');
     const show = () => {
       const w = norm(q2.value), ok = hits(w); let n = 0;
-      title.textContent = w ? '검색' : cat || title.dataset.all; press(chips, w ? null : cat);
-      $$('#toc .grp').forEach(g => {
-        let k = 0;
-        g.querySelectorAll('.row').forEach(r => { const s = !w || ok.has(r.dataset.id); r.hidden = !s; k += s;
-          const sub = r.nextElementSibling; if (sub && sub.className === 'sub') sub.hidden = !s || r.querySelector('.d').getAttribute('aria-expanded') !== 'true'; });
-        g.hidden = !k || (!w && !!cat && g.dataset.c !== cat); g.classList.toggle('one', !w && !!cat); if (!g.hidden) n += k;
-      });
+      $$('#toc .row').forEach(r => { const s = !w || ok.has(r.dataset.id); r.hidden = !s; n += s;
+        const sub = r.nextElementSibling; if (sub && sub.className === 'sub') sub.hidden = !s || r.querySelector('.d').getAttribute('aria-expanded') !== 'true'; });
       $('#none').hidden = n > 0;
     };
     q2.oninput = show;
-    $('#lc').onclick = e => { const b = e.target.closest('button'); if (!b) return; q2.value = ''; cat = b.dataset.c; mem('cat', cat ? '' : 'all'); show(); };
-    if (mem('cat') === 'all') cat = '';
-    // 접고 펴기: 글마다 소제목, 카테고리마다 글
+    // 접고 펴기: 글마다 소제목
     $('#toc').addEventListener('click', e => {
-      const d = e.target.closest('button.d'), s = e.target.closest('.sec');
+      const d = e.target.closest('button.d');
       if (d) { const on = d.getAttribute('aria-expanded') !== 'true'; d.setAttribute('aria-expanded', on); d.closest('.row').nextElementSibling.hidden = !on; }
-      if (s) { const on = s.getAttribute('aria-expanded') !== 'true'; s.setAttribute('aria-expanded', on); s.nextElementSibling.hidden = !on; }
     });
     show();
 
