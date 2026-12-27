@@ -102,7 +102,20 @@
     addEventListener('scroll', () => requestAnimationFrame(spy), { passive: true });
     if (/^#s\d+$/.test(location.hash)) addEventListener('load', () => go(location.hash.slice(1), 'auto')); else spy();
 
-    $('.tp').onclick = () => scrollTo({ top: 0, behavior: smooth() });
+    const tp = $('.tp'), atTop = () => scrollY < 10;
+    tp.onclick = () => { if (atTop()) location.href = $('.bar .hm').href; else scrollTo({ top: 0, behavior: smooth() }); };   // 이미 맨 위면 홈으로
+    // 위쪽 버튼: 좁은 화면에서 글을 내리면 위로 올라가 숨고, 올리면 다시 내려온다
+    const bar = $('.bar'); let was = Math.max(0, scrollY);
+    const roll = () => {
+      const y = Math.min(Math.max(0, scrollY), Math.max(0, root.scrollHeight - innerHeight)), by = y - was;   // 끝에서 튕기는 것은 세지 않음
+      tp.setAttribute('aria-label', atTop() ? '홈으로' : '맨 위로');
+      if (!small() || y < 60 || body.classList.contains('open')) bar.classList.remove('away');
+      else if (Math.abs(by) < 8) return;
+      else bar.classList.toggle('away', by > 0);
+      was = y;
+    };
+    addEventListener('scroll', () => requestAnimationFrame(roll), { passive: true }); addEventListener('resize', roll); roll();
+    bar.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) bar.classList.remove('away'); });
     $('.sr').onclick = () => {
       const url = location.href.split('#')[0];
       if (navigator.share && matchMedia('(pointer:coarse)').matches) navigator.share({ title: document.title, url }).catch(() => {}); else copy(url, '글 주소를 복사했습니다');
