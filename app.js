@@ -81,12 +81,50 @@
     const set = on => { if (small()) body.classList.toggle('open', on); else { body.classList.toggle('shut', !on); mem('lw', on ? '' : 'shut'); } mn.setAttribute('aria-expanded', shown()); };
     if (mem('lw') === 'shut') body.classList.add('shut');
     mn.onclick = () => set(!shown());
-    $('.cl').onclick = () => { set(false); mn.focus(); };
+    $('.cl').onclick = () => { set(false); mn.focus({ preventScroll: true }); };
     $('#dim').onclick = () => set(false);
+    // 밀어서 열고 닫기 (볼카르와 같은 방식): 글을 오른쪽으로 밀면 리스트창이 손가락을 따라 나오고, 열린 창을 왼쪽으로 밀면 닫힌다
+    const lw = $('#lw'), dim = $('#dim'); let st = null;
+    const wide = t => { for (let n = t; n && n !== body; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; return false; };
+    addEventListener('touchstart', e => {
+      st = null; const t = e.touches[0];
+      if (e.touches.length !== 1 || document.querySelector('dialog[open]') || (window.visualViewport && visualViewport.scale > 1.01)) return;
+      if (t.clientX < 22 || t.clientX > innerWidth - 22) return;      // 가장자리는 브라우저의 뒤로 가기 몫
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || wide(e.target) || String(getSelection())) return;
+      const toc = $('#toc');
+      st = { x: t.clientX, y: t.clientY, opened: shown(), side: !small(), drag: false, pos: 0, v: 0, lx: t.clientX, lt: Date.now(),
+        still: small() && shown() && !(toc.contains(e.target) && toc.scrollHeight > toc.clientHeight + 1) };   // 열린 창 밖을 위아래로 밀어도 뒤의 글은 그대로
+    }, { passive: true });
+    addEventListener('touchmove', e => {
+      if (!st) return;
+      if (e.touches.length > 1 && !st.drag) { st = null; return; }
+      const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y, hold = () => { if (e.cancelable) e.preventDefault(); };
+      if (st.lock) { hold(); return; }
+      if (!st.drag) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { if (st.still) { st.lock = true; hold(); } else st = null; return; }
+        if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.4) { if (st.still) hold(); return; }
+        if (st.opened ? dx > 0 : dx < 0) { st = null; return; }
+        st.drag = true; st.x0 = st.lx = t.clientX; st.lt = Date.now(); if (!st.side) body.classList.add('drag');
+      }
+      hold();
+      if (st.side) { st.lx = t.clientX; return; }
+      const w = lw.offsetWidth, d = t.clientX - st.x0, now = Date.now();
+      st.pos = st.opened ? Math.max(-w, Math.min(0, d)) : Math.min(0, -w + Math.max(0, d));
+      lw.style.transform = `translateX(${st.pos}px)`; dim.style.opacity = 1 + st.pos / w;
+      st.v = (t.clientX - st.lx) / Math.max(1, now - st.lt); st.lx = t.clientX; st.lt = now;
+    }, { passive: false });
+    const drop = e => {
+      const s = st; st = null; if (!s || !s.drag) return;
+      if (s.side) { const dx = s.lx - s.x; if (Math.abs(dx) > 60) set(dx > 0); return; }      // 넓은 화면: 다 밀면 열리고 닫힘
+      if (Date.now() - s.lt > 120) s.v = 0;
+      const on = e.type === 'touchcancel' ? s.opened : s.v > .35 ? true : s.v < -.35 ? false : s.pos > -lw.offsetWidth / 2;
+      body.classList.remove('drag'); void lw.offsetWidth; set(on); lw.style.transform = dim.style.opacity = '';   // 손가락을 뗀 자리에서 부드럽게 이어짐
+    };
+    addEventListener('touchend', drop, { passive: true }); addEventListener('touchcancel', drop, { passive: true });
     // 본문을 누르면 리스트창이 들어간다 (누를 수 있는 것을 누르거나 글자를 고를 때는 그대로)
     $('#post').addEventListener('click', e => { if (shown() && !e.target.closest('a,button,input,.pic,pre,.tb,.mm') && !String(getSelection())) set(false); });
     addEventListener('resize', () => mn.setAttribute('aria-expanded', shown())); mn.setAttribute('aria-expanded', shown());
-    addEventListener('keydown', e => { if (e.key === 'Escape' && body.classList.contains('open')) { set(false); mn.focus(); } });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && body.classList.contains('open')) { set(false); mn.focus({ preventScroll: true }); } });
     const on = $('.row.on'); if (on) $('#toc').scrollTop = Math.max(0, on.offsetTop - $('#toc').offsetTop - 80);
 
     // 소제목: 부드럽게 옮겨 가서 반짝이고, 읽는 곳을 리스트에 표시한다
@@ -138,11 +176,25 @@
   if (pics.length) {
     const box = document.createElement('dialog'); box.id = 'big'; box.setAttribute('aria-label', '사진 크게 보기');
     box.innerHTML = '<img alt=""><button class="b" type="button" aria-label="닫기">×</button>'; body.append(box);
-    box.onclick = () => box.close();
+    box.autofocus = true; box.onclick = () => box.close();
+    // 사진을 보는 동안 뒤의 글은 움직이지 않고, 닫으면 읽던 자리 그대로
+    let keep = null; const big = box.firstChild;
+    box.addEventListener('touchmove', e => { if (e.touches.length === 1 && e.cancelable && !(window.visualViewport && visualViewport.scale > 1.01)) e.preventDefault(); }, { passive: false });
+    box.addEventListener('wheel', e => { if (!e.ctrlKey) e.preventDefault(); }, { passive: false });
+    box.addEventListener('close', () => {
+      const k = keep; keep = null; if (!k) return;
+      if (k.touch) k.pic.blur();
+      if (innerWidth === k.w && Math.abs(scrollY - k.y) > 1) scrollTo({ top: k.y, behavior: 'instant' });
+    });
     pics.forEach(i => {
-      const open = () => { box.firstChild.src = i.currentSrc || i.src; box.firstChild.alt = i.alt; box.showModal(); };
-      i.tabIndex = 0; i.setAttribute('role', 'button'); i.setAttribute('aria-label', (i.alt || '사진') + ', 크게 보기'); i.onclick = open;
-      i.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+      const open = touch => {
+        if (keep) return; keep = { y: scrollY, w: innerWidth, pic: i, touch };
+        big.src = i.currentSrc || i.src; big.alt = i.alt;
+        const show = () => { if (!box.open && keep) { keep.y = scrollY; box.showModal(); } };
+        if (big.decode) { big.decode().then(show, show); setTimeout(show, 300); } else show();      // 사진이 그려질 준비가 된 뒤에 연다
+      };
+      i.tabIndex = 0; i.setAttribute('role', 'button'); i.setAttribute('aria-label', (i.alt || '사진') + ', 크게 보기'); i.onclick = () => open(true);
+      i.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(false); } };
     });
   }
 
