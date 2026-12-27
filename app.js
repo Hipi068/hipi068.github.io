@@ -122,6 +122,17 @@
     };
   }
 
+  // 끊김 없이 넘어가기: 다음에 열 만한 화면을 미리 받아 둔다 (화면이 겹치며 바뀌는 것은 style.css). 글꼴까지 미리 받으면 사파리에서 오히려 느려져서 뺌
+  const got = new Set(), ready = a => {
+    const u = a && a.href.split('#')[0];
+    if (!u || got.has(u) || a.origin !== location.origin || !/(\/|\.html)$/.test(a.pathname) || u === location.href.split('#')[0]) return;
+    got.add(u); fetch(u).catch(() => got.delete(u));
+  };
+  ['pointerover', 'touchstart', 'focusin'].forEach(n => addEventListener(n, e => ready(e.target.closest && e.target.closest('a[href]')), { passive: true }));
+  if (!(navigator.connection && navigator.connection.saveData)) addEventListener('load', () => setTimeout(() => {
+    $$('.feat,.card,.bar .hm,.nx a,.back').filter(a => !a.hidden).slice(0, 6).forEach(ready);
+  }, 400));
+
   // 사진 크게 보기
   const pics = $$('.c .pic img');
   if (pics.length) {
