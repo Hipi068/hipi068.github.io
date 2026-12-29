@@ -1,7 +1,7 @@
 :root{color-scheme:light;--bg:#F6F5F3;--bg2:#F0EEEA;--card:#FDFCFB;--panel:#EEEDEA;--ink:#2B2B2E;--soft:#6F6F75;--line:#DEDCD7;--ac:#F0560A;--act:#BD4005;--acs:#FFE9DE;--on:#fff;--sh:0 8px 26px rgba(80,66,48,.10);--flash:#FFE3A3;
 --ui:"Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif;--read:"Gowun Batang","AppleMyungjo","Batang",serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;--lw:340px}
 :root[data-theme=dark]{color-scheme:dark;--bg:#151517;--bg2:#111113;--card:#1C1C1F;--panel:#26262A;--ink:#E3E3E6;--soft:#97979E;--line:#2A2A2E;--ac:#E8833A;--act:#F09A5A;--acs:#2B1B0F;--on:#151517;--sh:0 8px 26px rgba(0,0,0,.35);--flash:#3B3320}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+*{box-sizing:border-box;scrollbar-width:none}::-webkit-scrollbar{display:none}html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;background:linear-gradient(var(--bg),var(--bg2)) fixed;color:var(--ink);font-family:var(--ui);line-height:1.6;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}h1,h2,h3,p{margin:0}
 :focus-visible{outline:2px solid var(--ac);outline-offset:2px}[hidden]{display:none!important}
