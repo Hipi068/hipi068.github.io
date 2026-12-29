@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>hipi068</title><link>https://hipi068.github.io/</link><description>hipi068</description><language>ko</language><atom:link href="https://hipi068.github.io/feed.xml" rel="self" type="application/rss+xml"/>
+<item><title>볼카르 계획과 업데이트 내역</title><link>https://hipi068.github.io/p/2026-12-29.html</link><guid>https://hipi068.github.io/p/2026-12-29.html</guid><category>볼카르</category><pubDate>Tue, 29 Dec 2026 00:00:00 +0900</pubDate><description>노트 앱 볼카르를 만들면서 세운 계획과 업데이트를 날짜순으로 적었습니다.</description></item>
 <item><title>블로그를 만들고 이름을 정하기까지</title><link>https://hipi068.github.io/p/how-this-blog-started.html</link><guid>https://hipi068.github.io/p/how-this-blog-started.html</guid><category>기록</category><pubDate>Sat, 26 Dec 2026 00:00:00 +0900</pubDate><description>AI와 이야기하면서 이 블로그를 만들었습니다. 디자인을 정하고, 이름을 정하고, 첫 글을 쓰기까지 하루 동안 있었던 일입니다.</description></item>
 </channel></rss>
